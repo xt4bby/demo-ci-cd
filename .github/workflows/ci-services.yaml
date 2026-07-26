@@ -183,7 +183,7 @@ jobs:
       #       "${{ steps.login-ecr.outputs.registry }}/${{ matrix.image }}:${IMAGE_TAG}"
 
   deploy-to-dev:
-    # if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request'
     needs: [generate-matrix, build-docker-images]
     permissions:
       id-token: write
