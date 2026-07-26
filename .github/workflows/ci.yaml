@@ -1,0 +1,53 @@
+name: Dynamic matrix
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  generate-matrix:
+    runs-on: ubuntu-latest
+
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: matrix
+        shell: bash
+        run: |
+          MATRIX=$(
+            find services -mindepth 1 -maxdepth 1 -type d -print |
+              sort |
+              jq -Rsc '
+                split("\n")
+                | map(
+                    select(length > 0)
+                    | {
+                        service: (split("/") | last),
+                        path: .
+                      }
+                  )
+                | { include: . }
+              '
+          )
+
+          echo "value=$MATRIX" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: generate-matrix
+
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.generate-matrix.outputs.matrix) }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build service
+        working-directory: ${{ matrix.path }}
+        run: |
+          echo "Building ${{ matrix.service }}"
