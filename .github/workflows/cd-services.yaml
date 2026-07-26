@@ -102,7 +102,8 @@ jobs:
         run: echo "curl https://${{ inputs.preview_id }}.dev.example.com"
 
       - name: Run e2e tests
-        run: echo "TODO: Implement e2e tests"
+        run: |
+          echo "TODO: Implement e2e tests"
 
   destroy-dev-environment:
     name: Destroy dev environment
@@ -112,7 +113,8 @@ jobs:
 
     steps:
       - name: Destroy dev environment
-        run: echo "TODO: Implement destroy dev environment"
+        run: |
+          echo "TODO: Implement destroy dev environment"
 
       # - name: Configure AWS credentials
       #   uses: aws-actions/configure-aws-credentials@v4
