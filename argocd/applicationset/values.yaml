@@ -1,0 +1,31 @@
+name: demo-services
+argoProject: default
+
+git:
+  repository: git@github.com:xt4bby/demo-ci-cd.git
+  revision: main
+
+ecr:
+  repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com
+
+destination:
+  server: https://kubernetes.default.svc
+
+applications:
+  - service: serviceA
+    chart: demo-app
+    version: 1.0.0
+    valuesFile: argocd/services/serviceA/values.yaml
+    namespace: servicea
+
+  - service: serviceB
+    chart: demo-app2
+    version: 1.0.0
+    valuesFile: argocd/services/serviceB/values.yaml
+    namespace: serviceb
+
+  - service: serviceC
+    chart: demo-app
+    version: 1.0.0
+    valuesFile: argocd/services/serviceC/values.yaml
+    namespace: servicec

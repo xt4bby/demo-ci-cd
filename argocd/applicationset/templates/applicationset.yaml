@@ -1,0 +1,52 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: {{ .Values.name | quote }}
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+
+  generators:
+    - list:
+        elements:
+          {{- range .Values.applications }}
+          - service: {{ .service | quote }}
+            chart: {{ .chart | quote }}
+            version: {{ .version | quote }}
+            valuesFile: {{ .valuesFile | quote }}
+            namespace: {{ .namespace | quote }}
+          {{- end }}
+
+  template:
+    metadata:
+      name: '{{ `{{ .service | lower }}` }}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: {{ .Values.argoProject | quote }}
+
+      sources:
+        - repoURL: {{ .Values.ecr.repository | quote }}
+          chart: '{{ `{{ .chart }}` }}'
+          targetRevision: '{{ `{{ .version }}` }}'
+          helm:
+            releaseName: '{{ `{{ .service | lower }}` }}'
+            valueFiles:
+              - '$values/{{ `{{ .valuesFile }}` }}'
+
+        - repoURL: {{ .Values.git.repository | quote }}
+          targetRevision: {{ .Values.git.revision | quote }}
+          ref: values
+
+      destination:
+        server: {{ .Values.destination.server | quote }}
+        namespace: '{{ `{{ .namespace }}` }}'
+
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
