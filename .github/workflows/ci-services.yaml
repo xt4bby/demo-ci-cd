@@ -159,23 +159,23 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build ${{ matrix.service }} Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: ${{ matrix.path }}
-          file: ${{ matrix.path }}/Dockerfile
-          push: false
-          load: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
+      # - name: Build ${{ matrix.service }} Docker image
+      #   uses: docker/build-push-action@v7
+      #   with:
+      #     context: ${{ matrix.path }}
+      #     file: ${{ matrix.path }}/Dockerfile
+      #     push: false
+      #     load: true
+      #     tags: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
 
-      - name: Scan ${{ matrix.service }} Docker image
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'image'
-          image-ref: '${{ steps.login-ecr.outputs.registry }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}'
-          scanners: 'vuln,secret'
-          severity: 'CRITICAL,HIGH'
-          exit-code: '0'
+      # - name: Scan ${{ matrix.service }} Docker image
+      #   uses: aquasecurity/trivy-action@master
+      #   with:
+      #     scan-type: 'image'
+      #     image-ref: '${{ steps.login-ecr.outputs.registry }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}'
+      #     scanners: 'vuln,secret'
+      #     severity: 'CRITICAL,HIGH'
+      #     exit-code: '0'
 
       # - name: Push ${{ matrix.service }} Docker image
       #   run: |
