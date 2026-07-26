@@ -13,10 +13,11 @@ spec:
         elements:
           {{- range .Values.applications }}
           - service: {{ .service | quote }}
+            repository: {{ .repository | quote }}
             chart: {{ .chart | quote }}
             version: {{ .version | quote }}
             valuesFile: {{ .valuesFile | quote }}
-            namespace: {{ .namespace | quote }}
+            targetRevision: {{ .targetRevision | quote }}
           {{- end }}
 
   template:
@@ -28,7 +29,7 @@ spec:
       project: {{ .Values.argoProject | quote }}
 
       sources:
-        - repoURL: {{ .Values.ecr.repository | quote }}
+        - repoURL: '{{ `{{ .repository }}` }}'
           chart: '{{ `{{ .chart }}` }}'
           targetRevision: '{{ `{{ .version }}` }}'
           helm:
@@ -37,12 +38,12 @@ spec:
               - '$values/{{ `{{ .valuesFile }}` }}'
 
         - repoURL: {{ .Values.git.repository | quote }}
-          targetRevision: {{ .Values.git.revision | quote }}
+          targetRevision: '{{ `{{ .targetRevision }}` }}'
           ref: values
 
       destination:
         server: {{ .Values.destination.server | quote }}
-        namespace: '{{ `{{ .namespace }}` }}'
+        namespace: {{ .Values.destination.namespace | quote }}
 
       syncPolicy:
         automated:
