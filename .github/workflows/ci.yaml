@@ -35,7 +35,7 @@ jobs:
 
           echo "value=$MATRIX" >> "$GITHUB_OUTPUT"
 
-  build:
+  scan-code-vulnerabilities:
     needs: generate-matrix
 
     strategy:
@@ -47,7 +47,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build service
+      - name: Run Trivy on ${{ matrix.service }} folder
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '${{ matrix.path }}'
+          scanners: 'vuln,secret,misconfig'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+  build-docker-images:
+    needs: [generate-matrix, scan-code-vulnerabilities]
+
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.generate-matrix.outputs.matrix) }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ${{ matrix.service }} Docker image
         working-directory: ${{ matrix.path }}
         run: |
-          echo "Building ${{ matrix.service }}"
+          IMAGE_NAME=$(echo "${{ matrix.service }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_TAG="${GITHUB_SHA::12}"
+
+          echo "Building ${IMAGE_NAME}:${IMAGE_TAG}"
+          docker build \
+            --file Dockerfile \
+            --tag "${IMAGE_NAME}:${IMAGE_TAG}" \
+            .
