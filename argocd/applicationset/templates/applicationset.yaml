@@ -11,15 +11,20 @@ spec:
   generators:
     - list:
         elements:
+          {{- if .Values.applications }}
           {{- range .Values.applications }}
           - service: {{ .service | quote }}
             repository: {{ .repository | quote }}
             chart: {{ .chart | quote }}
             version: {{ .version | quote }}
             valuesFile: {{ .valuesFile | quote }}
+            environmentValuesFile: {{ .environmentValuesFile | quote }}
             targetRevision: {{ default .targetRevision $.Values.targetRevisionOverride | quote }}
             imageRepository: {{ .imageRepository | quote }}
             imageTag: {{ .imageTag | quote }}
+          {{- end }}
+          {{- else }}
+          []
           {{- end }}
 
   template:
@@ -38,6 +43,7 @@ spec:
             releaseName: '{{ `{{ .service | lower }}` }}'
             valueFiles:
               - '$values/{{ `{{ .valuesFile }}` }}'
+              - '$values/{{ `{{ .environmentValuesFile }}` }}'
             parameters:
               - name: image.repository
                 value: '{{ `{{ .imageRepository }}` }}'

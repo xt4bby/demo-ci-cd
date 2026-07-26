@@ -1,0 +1,5 @@
+replicaCount: 3
+
+image:
+  pullPolicy: IfNotPresent
+  tag: "1.0.0"

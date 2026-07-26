@@ -1,0 +1,4 @@
+name: demo-services-prod
+
+destination:
+  namespace: demo-services-prod

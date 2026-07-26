@@ -1,5 +1,6 @@
 name: demo-services
 argoProject: default
+environment: dev
 targetRevisionOverride: ""
 
 git:

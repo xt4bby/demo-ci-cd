@@ -16,11 +16,23 @@ def load_yaml(path: Path) -> dict:
         return yaml.safe_load(file) or {}
 
 
+def deep_merge(base: dict, override: dict) -> dict:
+    result = base.copy()
+
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = deep_merge(result[key], value)
+        else:
+            result[key] = value
+
+    return result
+
+
 def main() -> None:
-    if len(sys.argv) != 7:
+    if len(sys.argv) != 8:
         fail(
             "Usage: generate_preview_values.py BASE_VALUES SERVICES_DIR "
-            "MATRIX_JSON PREVIEW_TAG GIT_REVISION OUTPUT"
+            "MATRIX_JSON PREVIEW_TAG GIT_REVISION ENVIRONMENT OUTPUT"
         )
 
     base_values_path = Path(sys.argv[1])
@@ -28,7 +40,11 @@ def main() -> None:
     matrix = json.loads(sys.argv[3])
     preview_tag = sys.argv[4]
     git_revision = sys.argv[5]
-    output_path = Path(sys.argv[6])
+    environment = sys.argv[6]
+    output_path = Path(sys.argv[7])
+
+    if environment not in {"dev", "prod"}:
+        fail(f"Unsupported environment: {environment}")
 
     changed_services = {
         entry["service"] for entry in matrix.get("include", [])
@@ -59,6 +75,20 @@ def main() -> None:
         if not values_file.is_file():
             fail(f"{descriptor_path}: missing {values_file}")
 
+        environment_values_file = (
+            descriptor_path.parent / f"values-{environment}.yaml"
+        )
+        if not environment_values_file.is_file():
+            fail(
+                f"{descriptor_path}: missing {environment_values_file}"
+            )
+
+        environment_values = load_yaml(environment_values_file)
+        environment_image_tag = (
+            environment_values.get("image", {}).get("tag")
+            or descriptor.get("imageTag", "latest")
+        )
+
         repository = descriptor["repository"]
         applications.append(
             {
@@ -67,6 +97,7 @@ def main() -> None:
                 "chart": descriptor["chart"],
                 "version": str(descriptor["version"]),
                 "valuesFile": values_file.as_posix(),
+                "environmentValuesFile": environment_values_file.as_posix(),
                 "targetRevision": git_revision,
                 "imageRepository": descriptor.get(
                     "imageRepository",
@@ -75,7 +106,7 @@ def main() -> None:
                 "imageTag": (
                     preview_tag
                     if service in changed_services
-                    else descriptor.get("imageTag", "latest")
+                    else environment_image_tag
                 ),
             }
         )
@@ -91,7 +122,17 @@ def main() -> None:
             + ", ".join(missing_descriptors)
         )
 
-    generated_values = load_yaml(base_values_path)
+    environment_values_path = (
+        base_values_path.parent / f"values-{environment}.yaml"
+    )
+    if not environment_values_path.is_file():
+        fail(f"Missing ApplicationSet values: {environment_values_path}")
+
+    generated_values = deep_merge(
+        load_yaml(base_values_path),
+        load_yaml(environment_values_path),
+    )
+    generated_values["environment"] = environment
     generated_values["targetRevisionOverride"] = git_revision
     generated_values["applications"] = applications
 

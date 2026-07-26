@@ -55,6 +55,7 @@ jobs:
             "$SERVICE_MATRIX" \
             "$PREVIEW_ID" \
             "$GIT_REVISION" \
+            dev \
             /tmp/applicationset-values.yaml
 
       # - name: Configure AWS credentials
@@ -69,19 +70,68 @@ jobs:
       #       --name "${{ vars.DEV_EKS_CLUSTER_NAME }}" \
       #       --region "${{ vars.AWS_REGION }}"
 
-      - name: Set up Helm
-        uses: azure/setup-helm@v5
+      # - name: Set up Helm
+      #   uses: azure/setup-helm@v5
 
-      - name: Install the Argo CD ApplicationSet
-        env:
-          PREVIEW_ID: ${{ inputs.preview_id }}
-          GIT_REVISION: ${{ inputs.git_revision }}
-        run: |
-          helm upgrade --install "applicationset-${PREVIEW_ID}" ./argocd/applicationset \
-            --namespace argocd \
-            --create-namespace \
-            --values /tmp/applicationset-values.yaml \
-            --set-string "name=demo-services-${PREVIEW_ID}" \
-            --set-string "destination.namespace=demo-services-${PREVIEW_ID}" \
-            --wait \
-            --timeout 5m
+      # - name: Install the Argo CD ApplicationSet
+      #   env:
+      #     PREVIEW_ID: ${{ inputs.preview_id }}
+      #     GIT_REVISION: ${{ inputs.git_revision }}
+      #   run: |
+      #     helm upgrade --install "applicationset-${PREVIEW_ID}" ./argocd/applicationset \
+      #       --namespace argocd \
+      #       --create-namespace \
+      #       --values /tmp/applicationset-values.yaml \
+      #       --set-string "name=demo-services-${PREVIEW_ID}" \
+      #       --set-string "destination.namespace=${PREVIEW_ID}" \
+      #       --wait \
+      #       --timeout 5m
+
+  e2e-tests:
+    name: Run e2e tests
+    runs-on: ubuntu-latest
+    needs: deploy-applicationset
+    environment: dev
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.checkout_ref }}
+
+      - name: Check env is up
+        run: echo "curl https://${{ inputs.preview_id }}.dev.example.com"
+
+      - name: Run e2e tests
+        run: echo "TODO: Implement e2e tests"
+
+  destroy-dev-environment:
+    name: Destroy dev environment
+    runs-on: ubuntu-latest
+    needs: e2e-tests
+    environment: dev
+
+    steps:
+      - name: Destroy dev environment
+        run: echo "TODO: Implement destroy dev environment"
+
+      # - name: Configure AWS credentials
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+
+      # - name: Configure access to the dev EKS cluster
+      #   run: |
+      #     aws eks update-kubeconfig \
+      #       --name "${{ vars.DEV_EKS_CLUSTER_NAME }}" \
+      #       --region "${{ vars.AWS_REGION }}"
+
+      # - name: Set up Helm
+      #   uses: azure/setup-helm@v5
+
+      # - name: Delete the Argo CD ApplicationSet
+      #   env:
+      #     PREVIEW_ID: ${{ inputs.preview_id }}
+      #     GIT_REVISION: ${{ inputs.git_revision }}
+      #   run: |
+      #     helm delete "applicationset-${PREVIEW_ID}" --namespace argocd
