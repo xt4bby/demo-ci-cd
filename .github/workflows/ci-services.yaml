@@ -1,4 +1,4 @@
-name: Scan and build Docker images
+name: Scan, test and build Docker images
 
 on:
   workflow_dispatch:
@@ -93,8 +93,35 @@ jobs:
           severity: 'CRITICAL,HIGH'
           exit-code: ''
 
-  build-docker-images:
+  run-unit-tests:
     needs: [generate-matrix, scan-code-vulnerabilities]
+
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.generate-matrix.outputs.matrix) }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Python for ${{ matrix.service }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.path }}
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        working-directory: ${{ matrix.path }}
+        run: python -m unittest discover -s . -p 'test_*.py' -v
+
+  build-docker-images:
+    needs: [generate-matrix, scan-code-vulnerabilities, run-unit-tests]
 
     strategy:
       fail-fast: false
