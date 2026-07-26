@@ -1,0 +1,174 @@
+name: Helm chart CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'helm-charts/**'
+
+concurrency:
+  group: helm-chart-versioning-main
+  cancel-in-progress: false
+
+jobs:
+  generate-matrix:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+      chart_sha: ${{ steps.matrix.outputs.chart_sha }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - id: matrix
+        shell: bash
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || [ -z "$BEFORE" ]; then
+            CHANGED_FILES=$(git diff-tree --no-commit-id --name-only -r HEAD)
+          else
+            CHANGED_FILES=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+          fi
+
+          echo "Changed files in this push:"
+          echo "$CHANGED_FILES"
+
+          mapfile -t CHARTS < <(
+            find helm-charts -mindepth 1 -maxdepth 1 -type d -print | sort |
+              while IFS= read -r dir; do
+                if echo "$CHANGED_FILES" | grep -qE "^${dir}/"; then
+                  echo "$dir"
+                fi
+              done
+          )
+
+          if [ "${#CHARTS[@]}" -eq 0 ]; then
+            echo "No helm chart folders changed; nothing to lint or push."
+            echo 'value={"include":[]}' >> "$GITHUB_OUTPUT"
+            echo "chart_sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          for chart_dir in "${CHARTS[@]}"; do
+            chart_file="${chart_dir}/Chart.yaml"
+            current_version=$(awk '$1 == "version:" { print $2; exit }' "$chart_file")
+            previous_version=$(
+              git show "${BEFORE}:${chart_file}" 2>/dev/null |
+                awk '$1 == "version:" { print $2; exit }' ||
+                true
+            )
+
+            if ! [[ "$current_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Invalid semantic version in ${chart_file}: ${current_version}"
+              exit 1
+            fi
+
+            if [ -n "$previous_version" ] && [ "$current_version" = "$previous_version" ]; then
+              IFS='.' read -r major minor patch <<< "$current_version"
+              new_version="${major}.${minor}.$((10#$patch + 1))"
+              sed -i -E \
+                "0,/^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+[[:space:]]*$/s//version: ${new_version}/" \
+                "$chart_file"
+              echo "Bumped ${chart_dir}: ${current_version} -> ${new_version}"
+            else
+              echo "Keeping explicit version ${current_version} for ${chart_dir}"
+            fi
+          done
+
+          if ! git diff --quiet -- 'helm-charts/*/Chart.yaml'; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- 'helm-charts/*/Chart.yaml'
+            git commit -m "chore(helm): bump chart patch versions [skip ci]"
+            git push origin HEAD:main
+          fi
+
+          MATRIX=$(
+            printf '%s\n' "${CHARTS[@]}" |
+              jq -Rsc '
+                split("\n")
+                | map(
+                    select(length > 0)
+                    | {
+                        chart: (split("/") | last),
+                        path: .
+                      }
+                  )
+                | { include: . }
+              '
+          )
+
+          echo "value=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "chart_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  lint-and-push:
+    needs: generate-matrix
+
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.generate-matrix.outputs.matrix) }}
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.generate-matrix.outputs.chart_sha }}
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint ${{ matrix.chart }} chart
+        run: helm lint "${{ matrix.path }}"
+
+      - name: Build chart dependencies
+        run: |
+          if grep -q '^dependencies:' "${{ matrix.path }}/Chart.yaml"; then
+            helm dependency build "${{ matrix.path }}"
+          fi
+
+      - name: Package ${{ matrix.chart }} chart
+        id: package
+        run: |
+          mkdir -p /tmp/packages
+          helm package "${{ matrix.path }}" --destination /tmp/packages
+          PACKAGE=$(ls /tmp/packages/${{ matrix.chart }}-*.tgz)
+          echo "package=${PACKAGE}" >> "$GITHUB_OUTPUT"
+          echo "Packaged ${PACKAGE}"
+
+      # - name: Configure AWS credentials
+      #   if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+
+      # - name: Log in to Amazon ECR
+      #   if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      #   id: login-ecr
+      #   uses: aws-actions/amazon-ecr-login@v2
+
+      # - name: Push ${{ matrix.chart }} chart to ECR
+      #   if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      #   env:
+      #     ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+      #   run: |
+      #     aws ecr describe-repositories --repository-names "${{ matrix.chart }}" \
+      #       || aws ecr create-repository --repository-name "${{ matrix.chart }}"
+
+      #     helm registry login "$ECR_REGISTRY" \
+      #       --username AWS \
+      #       --password "$(aws ecr get-login-password)"
+
+      #     helm push "${{ steps.package.outputs.package }}" "oci://${ECR_REGISTRY}/${{ matrix.chart }}"
