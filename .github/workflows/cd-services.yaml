@@ -58,6 +58,9 @@ jobs:
             dev \
             /tmp/applicationset-values.yaml
 
+      - name: Print applicationset values
+        run: cat /tmp/applicationset-values.yaml
+
       # - name: Configure AWS credentials
       #   uses: aws-actions/configure-aws-credentials@v4
       #   with:
