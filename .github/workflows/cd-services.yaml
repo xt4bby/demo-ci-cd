@@ -1,0 +1,87 @@
+name: Deploy services to dev
+
+on:
+  workflow_call:
+    inputs:
+      checkout_ref:
+        description: Pull request source branch to deploy
+        required: true
+        type: string
+      git_revision:
+        description: Git branch used by Argo CD for values files
+        required: true
+        type: string
+      preview_id:
+        description: Unique preview identifier, such as pr-123
+        required: true
+        type: string
+      service_matrix:
+        description: JSON matrix containing the services built by CI
+        required: true
+        type: string
+
+jobs:
+  deploy-applicationset:
+    name: Install ApplicationSet on dev
+    runs-on: ubuntu-latest
+    environment: dev
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.checkout_ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install generator dependencies
+        run: pip install PyYAML==6.0.2
+
+      - name: Generate preview ApplicationSet values
+        env:
+          SERVICE_MATRIX: ${{ inputs.service_matrix }}
+          PREVIEW_ID: ${{ inputs.preview_id }}
+          GIT_REVISION: ${{ inputs.git_revision }}
+        run: |
+          python scripts/generate_preview_values.py \
+            argocd/applicationset/values.yaml \
+            argocd/services \
+            "$SERVICE_MATRIX" \
+            "$PREVIEW_ID" \
+            "$GIT_REVISION" \
+            /tmp/applicationset-values.yaml
+
+      # - name: Configure AWS credentials
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+
+      # - name: Configure access to the dev EKS cluster
+      #   run: |
+      #     aws eks update-kubeconfig \
+      #       --name "${{ vars.DEV_EKS_CLUSTER_NAME }}" \
+      #       --region "${{ vars.AWS_REGION }}"
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+
+      - name: Install the Argo CD ApplicationSet
+        env:
+          PREVIEW_ID: ${{ inputs.preview_id }}
+          GIT_REVISION: ${{ inputs.git_revision }}
+        run: |
+          helm upgrade --install "applicationset-${PREVIEW_ID}" ./argocd/applicationset \
+            --namespace argocd \
+            --create-namespace \
+            --values /tmp/applicationset-values.yaml \
+            --set-string "name=demo-services-${PREVIEW_ID}" \
+            --set-string "destination.namespace=demo-services-${PREVIEW_ID}" \
+            --wait \
+            --timeout 5m

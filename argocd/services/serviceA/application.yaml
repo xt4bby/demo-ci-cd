@@ -1,0 +1,6 @@
+service: serviceA
+repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com
+chart: demo-app
+version: 1.0.0
+targetRevision: main
+imageTag: latest

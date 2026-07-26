@@ -17,12 +17,14 @@ spec:
             chart: {{ .chart | quote }}
             version: {{ .version | quote }}
             valuesFile: {{ .valuesFile | quote }}
-            targetRevision: {{ .targetRevision | quote }}
+            targetRevision: {{ default .targetRevision $.Values.targetRevisionOverride | quote }}
+            imageRepository: {{ .imageRepository | quote }}
+            imageTag: {{ .imageTag | quote }}
           {{- end }}
 
   template:
     metadata:
-      name: '{{ `{{ .service | lower }}` }}'
+      name: '{{ .Values.name }}-{{ `{{ .service | lower }}` }}'
       finalizers:
         - resources-finalizer.argocd.argoproj.io
     spec:
@@ -36,6 +38,11 @@ spec:
             releaseName: '{{ `{{ .service | lower }}` }}'
             valueFiles:
               - '$values/{{ `{{ .valuesFile }}` }}'
+            parameters:
+              - name: image.repository
+                value: '{{ `{{ .imageRepository }}` }}'
+              - name: image.tag
+                value: '{{ `{{ .imageTag }}` }}'
 
         - repoURL: {{ .Values.git.repository | quote }}
           targetRevision: '{{ `{{ .targetRevision }}` }}'

@@ -1,5 +1,6 @@
 name: demo-services
 argoProject: default
+targetRevisionOverride: ""
 
 git:
   repository: git@github.com:xt4bby/demo-ci-cd.git
@@ -8,24 +9,4 @@ destination:
   server: https://kubernetes.default.svc
   namespace: demo-services
 
-applications:
-  - service: serviceA
-    repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com
-    chart: demo-app
-    version: 1.0.0
-    valuesFile: argocd/services/serviceA/values.yaml
-    targetRevision: main
-
-  - service: serviceB
-    repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com
-    chart: demo-app2
-    version: 1.0.0
-    valuesFile: argocd/services/serviceB/values.yaml
-    targetRevision: main
-
-  - service: serviceC
-    repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com
-    chart: demo-app
-    version: 1.0.0
-    valuesFile: argocd/services/serviceC/values.yaml
-    targetRevision: main
+applications: []
