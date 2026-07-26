@@ -49,7 +49,7 @@ jobs:
           PREVIEW_ID: ${{ inputs.preview_id }}
           GIT_REVISION: ${{ inputs.git_revision }}
         run: |
-          python scripts/generate_preview_values.py \
+          python .github/workflow-scripts/generate_preview_values.py \
             argocd/applicationset/values.yaml \
             argocd/services \
             "$SERVICE_MATRIX" \
