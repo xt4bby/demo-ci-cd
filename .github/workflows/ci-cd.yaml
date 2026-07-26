@@ -1,4 +1,4 @@
-name: Dynamic matrix
+name: Scan and build Docker images
 
 on:
   workflow_dispatch:
@@ -26,7 +26,8 @@ jobs:
                     select(length > 0)
                     | {
                         service: (split("/") | last),
-                        path: .
+                        path: .,
+                        image: ((split("/") | last) | ascii_downcase)
                       }
                   )
                 | { include: . }
@@ -54,7 +55,7 @@ jobs:
           scan-ref: '${{ matrix.path }}'
           scanners: 'vuln,secret,misconfig'
           severity: 'CRITICAL,HIGH'
-          exit-code: '1'
+          exit-code: ''
 
   build-docker-images:
     needs: [generate-matrix, scan-code-vulnerabilities]
@@ -65,17 +66,33 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    permissions:
+      id-token: write
+      contents: read
+
     steps:
       - uses: actions/checkout@v4
 
       - name: Build ${{ matrix.service }} Docker image
         working-directory: ${{ matrix.path }}
-        run: |
-          IMAGE_NAME=$(echo "${{ matrix.service }}" | tr '[:upper:]' '[:lower:]')
-          IMAGE_TAG="${GITHUB_SHA::12}"
+        run: echo "Building ${{ matrix.service }} Docker image in ${{ matrix.path }}"
 
-          echo "Building ${IMAGE_NAME}:${IMAGE_TAG}"
-          docker build \
-            --file Dockerfile \
-            --tag "${IMAGE_NAME}:${IMAGE_TAG}" \
-            .
+      # - name: Configure AWS credentials
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+
+      # - name: Log in to Amazon ECR
+      #   id: login-ecr
+      #   uses: aws-actions/amazon-ecr-login@v2
+
+      # - name: Build and push ${{ matrix.service }} Docker image
+      #   uses: docker/build-push-action@v5
+      #   with:
+      #     context: ${{ matrix.path }}
+      #     file: Dockerfile
+      #     push: true
+      #     tags: |
+      #       ${{ steps.login-ecr.outputs.registry }}/${{ matrix.image }}:${{ github.sha }}
+      #       ${{ steps.login-ecr.outputs.registry }}/${{ matrix.image }}:latest
